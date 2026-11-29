@@ -1039,7 +1039,10 @@ function refSheetRead_(url) {
       let name = H && H.name >= 0 ? r[H.name] : r.slice(ii + 1).find(c => /[ก-๙]/.test(c) && /\s/.test(String(c).trim())) || '';
       name = thFix_(String(name).replace(/\s*\(.*?\)\s*/g, ' ').replace(/เเ/g, 'แ'));
       const N = splitThName_(name);
-      out.push({ id, pre: N.pre, first: N.first, last: N.last, name, grp: at('grp'), adv: at('adv').replace(/\s+/g, ' '), phone: at('phone'), email: at('email'), tab: n, cohort: mc ? mc[1] : id.slice(0, 2) }); cnt++;
+      // รหัสสถานภาพ (คอลัมน์ตัวเลขถัดจากชื่อ เช่น 10 = กำลังศึกษา)
+      const ni = H && H.name >= 0 ? H.name : ii + 1, gi = H && H.grp >= 0 ? H.grp : ni + 3; let code = '';
+      for (let j = ni + 1; j < Math.min(r.length, Math.max(gi, ni + 2)); j++) { const c = String(r[j] || '').trim(); if (/^\d{1,2}$/.test(c)) { code = c; break; } }
+      out.push({ id, pre: N.pre, first: N.first, last: N.last, name, code, grp: at('grp'), adv: at('adv').replace(/\s+/g, ' '), phone: at('phone'), email: at('email'), tab: n, cohort: mc ? mc[1] : id.slice(0, 2) }); cnt++;
     });
     tabs.push({ name: n, n: cnt });
   });
@@ -1054,10 +1057,10 @@ function refSyncDiff_(url) {
   const cohorts = {}; R.rows.forEach(x => { if (/รหัส/.test(x.tab)) cohorts[x.cohort] = 1; });
   const ref = {}; R.rows.forEach(x => ref[x.id] = x);
   const yOf = id => { const c = Number(id.slice(0, 2)); const y = yy - c + 1; return y >= 1 && y <= 6 ? y : ''; };
-  const D = { add: [], name: [], grp: [], year: [], del: [] };
+  const D = { add: [], name: [], grp: [], year: [], del: [], skip: [] };
   R.rows.forEach(x => {
     const o = sys[x.id];
-    if (!o) { D.add.push({ id: x.id, name: x.name, grp: refGrp_(x.grp), year: yOf(x.id), tab: x.tab }); return; }
+    if (!o) { if (x.code === '10') D.add.push({ id: x.id, name: x.name, grp: refGrp_(x.grp), year: yOf(x.id), tab: x.tab, code: x.code }); else D.skip.push({ id: x.id, name: x.name, code: x.code || '(ว่าง)', tab: x.tab }); return; }
     const r = o.r, db = [r[H['คำนำหน้า']], r[H['ชื่อ']], ' ', r[H['นามสกุล']]].join('').replace(/\s+/g, ' ').trim();
     if (x.first && normName_(db) !== normName_(x.name)) D.name.push({ id: x.id, from: db, to: x.name, st: String(r[H['สถานะ']] || '') });
     const g = refGrp_(x.grp), cur = String(r[H['หลักสูตร']] || '').trim();
