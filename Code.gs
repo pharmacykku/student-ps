@@ -880,7 +880,7 @@ function adminBootstrap(token) {
     terms: [...new Set(Object.keys(termCount).map(Number).concat(dataTerms_()))].sort((a, b) => b - a).map(k => ({ key: k, label: termLabel_(k), n: termCount[k] || 0, data: dataTerms_().indexOf(k) >= 0 })),
     curTerm: curTerm_(), dataTerms: dataTerms_(), snapTerms: Object.keys(termSnaps_()).map(Number),
     closedTerms: closedTerms_(),
-    settings: { ADV_PORTAL: advPortalOn_() ? 'on' : 'off', WB_BANDS: wbBands_(), LEVELS: acadLevels_(), ACAD: acadRules_(), ACAD_TYPES: ACAD_TYPES, UI_THEME: uiTheme_(), APP_URL: set.APP_URL || '', PUBLIC_URL: pubBase_(), APP_URL_AUTO: appUrl_(), GPAX_THRESHOLD: set.GPAX_THRESHOLD, GPAX_WATCH: set.GPAX_WATCH, FACULTY_NAME: set.FACULTY_NAME, DRIVE_FOLDER_ID: set.DRIVE_FOLDER_ID, REPORT_CC: set.REPORT_CC || '', MASK_CONTACT: set.MASK_CONTACT || 'on', IDLE_MIN: set.IDLE_MIN || '30', GRAD_GPAX: set.GRAD_GPAX || '2.00', PROB_DISMISS: set.PROB_DISMISS || '1.50', PROB_LOW: set.PROB_LOW || '2.00', PROB_START_TERM: set.PROB_START_TERM || '2', PROB_CONSEC: set.PROB_CONSEC || '2' },
+    settings: { ADV_PORTAL: advPortalOn_() ? 'on' : 'off', WB_BANDS: wbBands_(), LEVELS: acadLevels_(), ACAD: acadRules_(), ACAD_TYPES: ACAD_TYPES, UI_THEME: uiTheme_(), APP_URL: set.APP_URL || '', PUBLIC_URL: pubBase_(), REF_SHEET_URL: set.REF_SHEET_URL || '', APP_URL_AUTO: appUrl_(), GPAX_THRESHOLD: set.GPAX_THRESHOLD, GPAX_WATCH: set.GPAX_WATCH, FACULTY_NAME: set.FACULTY_NAME, DRIVE_FOLDER_ID: set.DRIVE_FOLDER_ID, REPORT_CC: set.REPORT_CC || '', MASK_CONTACT: set.MASK_CONTACT || 'on', IDLE_MIN: set.IDLE_MIN || '30', GRAD_GPAX: set.GRAD_GPAX || '2.00', PROB_DISMISS: set.PROB_DISMISS || '1.50', PROB_LOW: set.PROB_LOW || '2.00', PROB_START_TERM: set.PROB_START_TERM || '2', PROB_CONSEC: set.PROB_CONSEC || '2' },
     gradChecked: gradCheckIndex_(), advDept: (() => { const AI = advisorInfo_(), o = {}; Object.keys(AI).forEach(n => { if (AI[n].dept) o[n] = AI[n].dept; }); return o; })(), advDepts: advDepts_(),
     driveUrl: set.DRIVE_FOLDER_ID ? 'https://drive.google.com/drive/folders/' + set.DRIVE_FOLDER_ID : '' };
   });
@@ -1017,6 +1017,87 @@ function adminDeleteStudent(token, id) {
     sh.deleteRow(f.getRow());
     log_(s.u, 'ลบนักศึกษา', id, JSON.stringify(before));
     return true;
+  });
+}
+
+// ======================= ซิงก์รายชื่อกับ Google Sheet ต้นทาง (ยึดชีตต้นทางเป็นหลัก) =======================
+/** อ่านแท็บ "รหัส NN" (ไม่รวมที่มีคำว่า จบ) และ "ตกค้าง" จากชีตต้นทาง → [{id, pre, first, last, name, grp, adv, phone, email, tab, cohort}] */
+function refSheetRead_(url) {
+  const m = String(url || '').match(/\/d\/([a-zA-Z0-9_-]{20,})/) || String(url || '').match(/^([a-zA-Z0-9_-]{20,})$/);
+  if (!m) throw new Error('ลิงก์ Google Sheet ไม่ถูกต้อง');
+  let ss; try { ss = SpreadsheetApp.openById(m[1]); } catch (e) { throw new Error('เปิดชีตต้นทางไม่ได้ — บัญชีที่ Deploy ระบบต้องมีสิทธิ์ดูชีตนี้'); }
+  const out = [], tabs = [], seen = {};
+  ss.getSheets().forEach(sh => {
+    const n = sh.getName(), mc = n.match(/รหัส\s*(\d{2})/);
+    if (!(mc && !/จบ/.test(n)) && !/ตกค้าง/.test(n)) return;
+    const v = sh.getDataRange().getDisplayValues(); let H = null, cnt = 0;
+    v.forEach(r => {
+      if (r.some(c => /รหัสประจำตัว/.test(c))) { const f = re => r.findIndex(c => re.test(String(c).trim())); H = { id: f(/รหัสประจำตัว/), name: f(/^ชื่อ/), grp: f(/^กลุ่ม/), adv: f(/อาจารย์ที่ปรึกษา|อ\.ที่ปรึกษา/), phone: f(/เบอร์โทร/), email: f(/KKU\s*เม/i) >= 0 ? f(/KKU\s*เม/i) : f(/เมล/) }; return; }
+      const ii = H && H.id >= 0 && /^\s*\d{9}-?\d\s*$/.test(r[H.id]) ? H.id : r.findIndex(c => /^\s*\d{9}-?\d\s*$/.test(c)); if (ii < 0) return;
+      const id = normId_(r[ii]); if (!id || seen[id]) return; seen[id] = 1;
+      const at = k => H && H[k] >= 0 ? String(r[H[k]] || '').trim() : '';
+      let name = H && H.name >= 0 ? r[H.name] : r.slice(ii + 1).find(c => /[ก-๙]/.test(c) && /\s/.test(String(c).trim())) || '';
+      name = thFix_(String(name).replace(/\s*\(.*?\)\s*/g, ' ').replace(/เเ/g, 'แ'));
+      const N = splitThName_(name);
+      out.push({ id, pre: N.pre, first: N.first, last: N.last, name, grp: at('grp'), adv: at('adv').replace(/\s+/g, ' '), phone: at('phone'), email: at('email'), tab: n, cohort: mc ? mc[1] : id.slice(0, 2) }); cnt++;
+    });
+    tabs.push({ name: n, n: cnt });
+  });
+  return { id: m[1], name: ss.getName(), rows: out, tabs };
+}
+function refGrp_(g) { g = String(g || ''); return /นานาชาติ|inter/i.test(g) ? 'นานาชาติ' : /พิเศษ/.test(g) ? 'โครงการพิเศษ' : /ปกติ/.test(g) ? 'ภาคปกติ' : ''; }
+/** เปรียบเทียบระบบกับชีตต้นทาง → รายการที่ต้องเพิ่ม / แก้ชื่อ / แก้กลุ่ม / แก้ชั้นปีตามรุ่น / ไม่มีในชีต (ลบ) */
+function refSyncDiff_(url) {
+  const R = refSheetRead_(url), ny = acadYearNow_(), yy = ny % 100;
+  const st = readTable_(SH.STUDENTS), H = idx_(st.headers), sys = {};
+  st.rows.forEach((r, i) => { const id = normId_(r[0]); if (id) sys[id] = { r, i }; });
+  const cohorts = {}; R.rows.forEach(x => { if (/รหัส/.test(x.tab)) cohorts[x.cohort] = 1; });
+  const ref = {}; R.rows.forEach(x => ref[x.id] = x);
+  const yOf = id => { const c = Number(id.slice(0, 2)); const y = yy - c + 1; return y >= 1 && y <= 6 ? y : ''; };
+  const D = { add: [], name: [], grp: [], year: [], del: [] };
+  R.rows.forEach(x => {
+    const o = sys[x.id];
+    if (!o) { D.add.push({ id: x.id, name: x.name, grp: refGrp_(x.grp), year: yOf(x.id), tab: x.tab }); return; }
+    const r = o.r, db = [r[H['คำนำหน้า']], r[H['ชื่อ']], ' ', r[H['นามสกุล']]].join('').replace(/\s+/g, ' ').trim();
+    if (x.first && normName_(db) !== normName_(x.name)) D.name.push({ id: x.id, from: db, to: x.name, st: String(r[H['สถานะ']] || '') });
+    const g = refGrp_(x.grp), cur = String(r[H['หลักสูตร']] || '').trim();
+    if (g && refGrp_(cur) !== g) D.grp.push({ id: x.id, name: x.name, from: cur, to: g });
+    const y = yOf(x.id), cy = Number(r[H['ชั้นปี']]) || 0;
+    if (y && /รหัส/.test(x.tab) && String(r[H['สถานะ']] || '') === 'กำลังศึกษา' && cy && cy < y) D.year.push({ id: x.id, name: x.name, from: cy, to: y });
+  });
+  Object.keys(sys).forEach(id => { if (ref[id] || !cohorts[id.slice(0, 2)]) return; const r = sys[id].r; D.del.push({ id, name: [r[H['คำนำหน้า']], r[H['ชื่อ']], ' ', r[H['นามสกุล']]].join('').trim(), year: r[H['ชั้นปี']], st: String(r[H['สถานะ']] || ''), grp: String(r[H['หลักสูตร']] || '') }); });
+  return { R, D, ref, cohorts: Object.keys(cohorts).sort() };
+}
+function adminRefSyncPreview(token, url) {
+  const s = auth_(token, true); if (ADMIN_ROLES.indexOf(s.role) < 0) throw new Error('เฉพาะผู้ดูแลระบบ');
+  url = String(url || getSettings_().REF_SHEET_URL || '').trim();
+  const X = refSyncDiff_(url); setSetting_('REF_SHEET_URL', url);
+  const cnt = {}; X.R.rows.forEach(x => cnt[x.cohort] = (cnt[x.cohort] || 0) + 1);
+  return { url, title: X.R.name, tabs: X.R.tabs, cohorts: X.cohorts, refN: X.R.rows.length, diff: X.D };
+}
+/** ใช้การเปลี่ยนแปลงที่เลือก (คำนวณใหม่ฝั่งเซิร์ฟเวอร์) · บันทึกข้อมูลเดิมทุกแถวไว้ในบันทึกการแก้ไข */
+function adminRefSyncApply(token, url, pick) {
+  const s = auth_(token, true); if (ADMIN_ROLES.indexOf(s.role) < 0) throw new Error('เฉพาะผู้ดูแลระบบ');
+  pick = pick || {}; const P = k => { const o = {}; [].concat(pick[k] || []).forEach(id => o[normId_(id)] = 1); return o; };
+  return withLock_(() => {
+    ensureHeaders_(sheet_(SH.STUDENTS), STUDENT_HEADERS);
+    const X = refSyncDiff_(url), sh = sheet_(SH.STUDENTS), v = sh.getDataRange().getValues(), H = idx_(v[0]), now = new Date(), res = { add: 0, name: 0, grp: 0, year: 0, del: 0 };
+    const rowOf = {}; for (let i = 1; i < v.length; i++) rowOf[normId_(v[i][0])] = i;
+    const touch = i => { if (H['อัปเดตล่าสุด'] !== undefined) v[i][H['อัปเดตล่าสุด']] = now; };
+    const pN = P('name'), pG = P('grp'), pY = P('year'), pA = P('add'), pD = P('del');
+    X.D.name.forEach(d => { if (!pN[d.id]) return; const i = rowOf[d.id], N = splitThName_(d.to); log_(s.u, 'ซิงก์ชื่อจากชีตต้นทาง', d.id, d.from + ' → ' + d.to); if (N.pre) v[i][H['คำนำหน้า']] = N.pre; v[i][H['ชื่อ']] = N.first; v[i][H['นามสกุล']] = N.last; touch(i); res.name++; });
+    X.D.grp.forEach(d => { if (!pG[d.id]) return; const i = rowOf[d.id]; log_(s.u, 'ซิงก์หลักสูตรจากชีตต้นทาง', d.id, (d.from || '(ว่าง)') + ' → ' + d.to); v[i][H['หลักสูตร']] = d.to; touch(i); res.grp++; });
+    X.D.year.forEach(d => { if (!pY[d.id]) return; const i = rowOf[d.id]; log_(s.u, 'ซิงก์ชั้นปีตามรุ่น', d.id, d.from + ' → ' + d.to); v[i][H['ชั้นปี']] = d.to; touch(i); res.year++; });
+    if (res.name || res.grp || res.year) sh.getRange(1, 1, v.length, v[0].length).setValues(v);
+    const adds = X.D.add.filter(d => pA[d.id]).map(d => { const x = X.ref[d.id], row = v[0].map(() => '');
+      const set = (k, val) => { if (H[k] !== undefined) row[H[k]] = val; };
+      set('รหัสนักศึกษา', d.id); set('คำนำหน้า', x.pre); set('ชื่อ', x.first); set('นามสกุล', x.last); set('ชั้นปี', d.year || ''); set('หลักสูตร', d.grp); set('อาจารย์ที่ปรึกษา', x.adv); set('สถานะ', 'กำลังศึกษา'); set('เบอร์โทร', x.phone); set('อีเมล', x.email); set('หมายเหตุ', 'เพิ่มจากชีตต้นทาง ' + Utilities.formatDate(now, 'Asia/Bangkok', 'dd/MM/yyyy')); set('อัปเดตล่าสุด', now);
+      log_(s.u, 'ซิงก์เพิ่มนักศึกษาจากชีตต้นทาง', d.id, x.name); return row; });
+    if (adds.length) { const r0 = sh.getLastRow() + 1; sh.getRange(r0, 1, adds.length, 1).setNumberFormat('@'); sh.getRange(r0, 1, adds.length, adds[0].length).setValues(adds); res.add = adds.length; }
+    const dels = X.D.del.filter(d => pD[d.id]).map(d => rowOf[d.id]).filter(i => i).sort((a, b) => b - a);
+    dels.forEach(i => { log_(s.u, 'ลบนักศึกษา (ไม่มีในชีตต้นทาง)', normId_(v[i][0]), JSON.stringify(v[0].reduce((o, k, j) => (o[k] = v[i][j] instanceof Date ? Utilities.formatDate(v[i][j], 'Asia/Bangkok', 'yyyy-MM-dd') : v[i][j], o), {}))); sh.deleteRow(i + 1); res.del++; });
+    access_(s.u, s.name, 'ซิงก์รายชื่อกับชีตต้นทาง', JSON.stringify(res), '');
+    return res;
   });
 }
 

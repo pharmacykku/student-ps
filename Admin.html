@@ -390,6 +390,7 @@ kbd{font:600 11px/1.6 'Sarabun',sans-serif;padding:0 6px;border-radius:6px;borde
 .ms-dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;margin-top:6px}.ms-dash h4{margin:8px 0 6px}
 .ms-bar{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}.ms-bar i{display:block;height:100%;background:var(--critical);border-radius:99px}
 .ms-c{font-size:13px;line-height:1.45}.ms-crs.on td{background:var(--brand-softer)}
+.rs-g{border:1px solid var(--border);border-radius:12px;padding:8px 12px;margin:8px 0}.rs-g summary{cursor:pointer;display:flex;align-items:center;gap:8px}
 .el-modes{display:flex;flex-wrap:wrap;gap:10px 14px;margin:4px 0 14px}
 .el-mg{display:flex;flex-direction:column;gap:5px;min-width:0}.el-mg{flex:1 1 auto;min-width:0}.el-mg:first-child{flex-grow:4}.el-mg:nth-child(2){flex-grow:2}.el-mg:last-child{flex-grow:0}
 .el-mgh{font-size:11.5px;font-weight:600;letter-spacing:.06em;color:var(--muted);padding-left:2px}
@@ -932,7 +933,7 @@ iframe.mail{width:100%;height:60vh;border:1px solid var(--border);border-radius:
     <a class="side-act dash" href="<?= pubDash ?>" target="_top" title="กลับไปหน้า Dashboard ภาพรวม"><i class="ico" data-i="chart"></i><span>กลับหน้า Dashboard ภาพรวม</span></a>
     <button class="side-act out" onclick="doLogout()" title="ออกจากระบบ"><i class="ico" data-i="logout"></i><span>ออกจากระบบ</span></button>
   </div>
-  <button class="side-collapse" id="sideCollapse" title="ย่อ/ขยายเมนู"><i class="ico" data-i="chevron"></i><span>ย่อเมนู <small class="muted" style="font-size:10.5px;opacity:.7">· v 27/11/69 F-I รายบุคคล</small></span></button>
+  <button class="side-collapse" id="sideCollapse" title="ย่อ/ขยายเมนู"><i class="ico" data-i="chevron"></i><span>ย่อเมนู <small class="muted" style="font-size:10.5px;opacity:.7">· v 29/11/69 ซิงก์ชีต</small></span></button>
 </aside>
 <div class="side-overlay" id="sideOverlay"></div>
 <div class="shell-main">
@@ -1055,6 +1056,12 @@ iframe.mail{width:100%;height:60vh;border:1px solid var(--border);border-radius:
 
   <!-- ===== IMPORT ===== -->
   <section class="panel" id="pImport">
+    <div class="card adm" id="rsCard" style="margin-bottom:14px">
+      <h3><i class="ico" data-i="refresh"></i> ซิงก์รายชื่อกับ Google Sheet ต้นทาง</h3>
+      <p class="sub">ยึดชีตต้นทางเป็นหลัก · อ่านแท็บ "รหัส NN" (ไม่รวมรุ่นที่จบ) และแท็บ "ตกค้าง" → เทียบกับระบบ แล้วเลือกได้ว่าจะ เพิ่ม / แก้ชื่อ / แก้กลุ่ม / แก้ชั้นปีตามรุ่น / ลบคนที่ไม่มีในชีต · ข้อมูลเดิมทุกแถวถูกบันทึกในบันทึกการแก้ไข</p>
+      <div class="toolbar"><input id="rsUrl" placeholder="ลิงก์ Google Sheet ต้นทาง" style="flex:1;min-width:260px"><button class="btn primary" onclick="rsLoad()"><i class="ico" data-i="search"></i> ตรวจเปรียบเทียบ</button></div>
+      <div id="rsBody"></div>
+    </div>
     <div class="card w-only" id="inboxCard" style="margin-bottom:14px"><div id="inboxBody"><div class="loading"><div class="spin"></div>กำลังตรวจกล่องรับไฟล์…</div></div></div>
     <div class="card" style="margin-bottom:14px">
       <h3><i class="ico" data-i="download"></i> ส่งออกข้อมูล</h3>
@@ -3447,7 +3454,7 @@ function palInit() {
     b.onclick = async () => { if (b.dataset.pal === document.documentElement.dataset.pal) return; const t = await call('adminSetTheme', b.dataset.pal).catch(() => null); if (!t) return;
       document.documentElement.dataset.pal = t; B.settings.UI_THEME = t; palInit(); toast('เปลี่ยนธีมสีแล้ว · กราฟจะอัปเดตเมื่อรีเฟรชหน้า'); }; });
 }
-function fillSettings() { palInit(); const s = B.settings; if ($('sPub')) $('sPub').value = s.PUBLIC_URL || ''; $('sTh').value = s.GPAX_THRESHOLD; $('sW').value = s.GPAX_WATCH; $('sFac').value = s.FACULTY_NAME || ''; $('sDrive').value = s.DRIVE_FOLDER_ID || ''; $('sCc').value = s.REPORT_CC || ''; $('sApp').value = s.APP_URL || ''; $('sAppNow').textContent = 'ที่ใช้อยู่ตอนนี้: ' + (s.APP_URL_AUTO || '–'); }
+function fillSettings() { palInit(); const s = B.settings; if ($('rsUrl') && !$('rsUrl').value) $('rsUrl').value = s.REF_SHEET_URL || ''; if ($('sPub')) $('sPub').value = s.PUBLIC_URL || ''; $('sTh').value = s.GPAX_THRESHOLD; $('sW').value = s.GPAX_WATCH; $('sFac').value = s.FACULTY_NAME || ''; $('sDrive').value = s.DRIVE_FOLDER_ID || ''; $('sCc').value = s.REPORT_CC || ''; $('sApp').value = s.APP_URL || ''; $('sAppNow').textContent = 'ที่ใช้อยู่ตอนนี้: ' + (s.APP_URL_AUTO || '–'); }
 $('setForm').onsubmit = async e => {
   e.preventDefault();
   const s = await call('adminSaveSettings', { GPAX_THRESHOLD: $('sTh').value, GPAX_WATCH: $('sW').value, FACULTY_NAME: $('sFac').value, DRIVE_FOLDER_ID: $('sDrive').value.trim(), REPORT_CC: $('sCc').value.trim(), APP_URL: $('sApp').value.trim(), PUBLIC_URL: $('sPub').value.trim() });
@@ -5553,6 +5560,35 @@ async function mhTemplate() {
     ['693150998-1', 'นายตัวอย่าง สอง', '15/10/2569', 'DASS-21', '', 'รุนแรง', 'รุนแรง', 'ปานกลาง', 'เสี่ยงสูง', 'เว้นสุขภาพจิตรวมได้ ระบบคำนวณจากรายด้าน · สถานะความเสี่ยงเว้นได้ ระบบประเมินให้']]);
   ws['!cols'] = h.map(k => ({ wch: Math.max(14, k.length + 6) }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'สุขภาพจิต'); xlsxSave(wb, 'แม่แบบ_ข้อมูลสุขภาพจิต_ฝ่ายพัฒนานักศึกษา.xlsx');
+}
+// ---- ซิงก์รายชื่อกับชีตต้นทาง ----
+let RS = null;
+const RS_K = { add: ['เพิ่มนักศึกษาที่ยังไม่มีในระบบ', true], name: ['แก้ชื่อ-สกุลตามชีต', true], grp: ['แก้กลุ่ม/หลักสูตรตามชีต', true], year: ['แก้ชั้นปีตามรุ่นรหัส (เฉพาะกำลังศึกษาที่ชั้นปีต่ำกว่ารุ่น)', true], del: ['ลบนักศึกษาที่ไม่มีในชีต (เฉพาะรุ่นที่อยู่ในชีต)', false] };
+async function rsLoad() {
+  $('rsBody').innerHTML = '<div class="loading"><div class="spin"></div>กำลังอ่านชีตต้นทางและเปรียบเทียบ…</div>';
+  RS = await call('adminRefSyncPreview', $('rsUrl').value.trim()).catch(e => { $('rsBody').innerHTML = `<div class="empty">${esc(e.message || e)}</div>`; return null; }); if (!RS) return;
+  $('rsUrl').value = RS.url; RS.sel = {}; Object.keys(RS_K).forEach(k => RS.sel[k] = new Set(RS_K[k][1] ? RS.diff[k].map(x => x.id) : [])); rsRender();
+}
+function rsRender() {
+  const D = RS.diff, tot = Object.keys(D).reduce((a, k) => a + D[k].length, 0);
+  const col = { add: ['รหัส', 'ชื่อ-สกุล', 'กลุ่ม', 'ชั้นปี', 'แท็บ'], name: ['รหัส', 'ในระบบ', 'ในชีต', 'สถานะ'], grp: ['รหัส', 'ชื่อ-สกุล', 'ในระบบ', 'ในชีต'], year: ['รหัส', 'ชื่อ-สกุล', 'ชั้นปีในระบบ', 'ตามรุ่น'], del: ['รหัส', 'ชื่อ-สกุล', 'ชั้นปี', 'กลุ่ม', 'สถานะ'] };
+  const val = { add: x => [x.id, x.name, x.grp || '–', x.year || '–', x.tab], name: x => [x.id, x.from, x.to, x.st], grp: x => [x.id, x.name, x.from || '(ว่าง)', x.to], year: x => [x.id, x.name, x.from, x.to], del: x => [x.id, x.name, x.year, x.grp, x.st] };
+  $('rsBody').innerHTML = `<div class="muted" style="font-size:13px;margin:4px 0 10px">ชีต <b>${esc(RS.title)}</b> · ${RS.tabs.map(t => esc(t.name) + ' ' + t.n).join(' · ')} · รวม ${RS.refN} คน</div>` +
+    (!tot ? '<div class="empty" style="padding:18px"><i class="ico" data-i="check-circle"></i> ข้อมูลในระบบตรงกับชีตต้นทางแล้ว</div>' :
+    Object.keys(RS_K).filter(k => D[k].length).map(k => { const n = RS.sel[k].size; return `<details class="rs-g" ${k === 'del' || D[k].length <= 40 ? 'open' : ''}><summary><label class="row" style="gap:8px;display:inline-flex" onclick="event.stopPropagation()"><input type="checkbox" class="chk" data-rsa="${k}" ${n === D[k].length ? 'checked' : ''}> <b class="${k === 'del' ? 'bad' : ''}">${RS_K[k][0]}</b></label> <span class="badge">${n}/${D[k].length}</span></summary>
+      <div class="table-wrap" style="max-height:300px"><table class="t"><thead><tr><th></th>${col[k].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${D[k].map(x => `<tr><td><input type="checkbox" class="chk" data-rsk="${k}" data-rsi="${esc(x.id)}" ${RS.sel[k].has(x.id) ? 'checked' : ''}></td>${val[k](x).map(v => `<td style="white-space:normal">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`; }).join('') +
+      `<div class="toolbar" style="margin-top:12px"><div class="spacer"></div><button class="btn primary" onclick="rsApply()"><i class="ico" data-i="check"></i> ปรับข้อมูลตามที่เลือก</button></div>`);
+  document.querySelectorAll('[data-rsa]').forEach(c => c.onchange = () => { const k = c.dataset.rsa; RS.sel[k] = new Set(c.checked ? RS.diff[k].map(x => x.id) : []); rsRender(); });
+  document.querySelectorAll('[data-rsk]').forEach(c => c.onchange = () => { const S = RS.sel[c.dataset.rsk]; c.checked ? S.add(c.dataset.rsi) : S.delete(c.dataset.rsi); rsRender(); });
+}
+async function rsApply() {
+  const pick = {}, n = {}; Object.keys(RS_K).forEach(k => { pick[k] = [...RS.sel[k]]; n[k] = pick[k].length; });
+  const total = Object.values(n).reduce((a, b) => a + b, 0); if (!total) return toast('ยังไม่ได้เลือกรายการ');
+  const msg = `ปรับข้อมูลให้ตรงกับชีตต้นทาง?\n· เพิ่ม ${n.add} คน\n· แก้ชื่อ ${n.name} คน\n· แก้กลุ่ม ${n.grp} คน\n· แก้ชั้นปี ${n.year} คน` + (n.del ? `\n· ลบ ${n.del} คน (ลบออกจากชีตนักศึกษา · ข้อมูลเดิมเก็บในบันทึกการแก้ไข)` : '');
+  if (!await ask(msg, n.del ? { danger: true } : undefined)) return;
+  UX.loading('กำลังปรับข้อมูล…'); const r = await call('adminRefSyncApply', RS.url, pick).catch(e => { UX.close(); UX.alert({ icon: 'error', title: 'ปรับข้อมูลไม่สำเร็จ', text: e.message || e }); return null; }); if (!r) return; UX.close();
+  UX.alert({ icon: 'success', title: 'ปรับข้อมูลแล้ว', text: `เพิ่ม ${r.add} · แก้ชื่อ ${r.name} · แก้กลุ่ม ${r.grp} · แก้ชั้นปี ${r.year} · ลบ ${r.del}` });
+  try { await reload(true); } catch (e) {} rsLoad();
 }
 function openProfile(id) {
   const s = STU.find(x => x['รหัสนักศึกษา'] === id); if (!s) return;
