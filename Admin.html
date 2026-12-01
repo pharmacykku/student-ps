@@ -935,7 +935,7 @@ iframe.mail{width:100%;height:60vh;border:1px solid var(--border);border-radius:
     <a class="side-act dash" href="<?= pubDash ?>" target="_top" title="กลับไปหน้า Dashboard ภาพรวม"><i class="ico" data-i="chart"></i><span>กลับหน้า Dashboard ภาพรวม</span></a>
     <button class="side-act out" onclick="doLogout()" title="ออกจากระบบ"><i class="ico" data-i="logout"></i><span>ออกจากระบบ</span></button>
   </div>
-  <button class="side-collapse" id="sideCollapse" title="ย่อ/ขยายเมนู"><i class="ico" data-i="chevron"></i><span>ย่อเมนู <small class="muted" style="font-size:10.5px;opacity:.7">· v 1/12/69 บัญชีกลาง</small></span></button>
+  <button class="side-collapse" id="sideCollapse" title="ย่อ/ขยายเมนู"><i class="ico" data-i="chevron"></i><span>ย่อเมนู <small class="muted" style="font-size:10.5px;opacity:.7">· v 1/12/69 เทียบโอน 0/0</small></span></button>
 </aside>
 <div class="side-overlay" id="sideOverlay"></div>
 <div class="shell-main">
@@ -3802,11 +3802,13 @@ function gcParse(lines) {
     const c = l.match(/^([A-Z]{2}\d{6}|\d{6})\s*:\s*(.+?)\s*(\d+(?:\.\d+)?)\s*\(([\d.]+-[\d.]+-[\d.]+)\)\s*(.*)$/);
     if (!c) return;
     const toks = c[5].split(/\s+/);
-    const terms = toks.filter(t => /^\d\/\d{2}$/.test(t));
+    // ภาค/ปีที่ลง · วิชาเทียบโอนใน REG แสดงเป็น 0/0 ตามด้วยเกรด
+    const terms = toks.filter(t => /^\d\/\d{2}$/.test(t) || /^0\/0+$/.test(t));
     const grades = toks.filter(t => GC_GRADE_RE.test(t));
     const credit = Number(c[3]);
     const attempts = terms.map((t, i) => {
       const g = (grades[i] || '').replace('*', '');
+      if (/^0\/0+$/.test(t)) return { term: '0/0', year: 0, sem: 0, grade: g || '--', transfer: true };
       const tt = gcTerm(t);
       return { term: t, year: tt.year, sem: tt.term, grade: g || '--' };
     });
@@ -3823,7 +3825,7 @@ function gcParse(lines) {
  *  GPA ภาค = ทุกวิชาที่ลงในภาคนั้น · GPAX สะสม = ใช้เกรดครั้งล่าสุดของแต่ละวิชา (ตรงกับวิธีของ REG) */
 function gcTermGpa(R) {
   const att = [];
-  R.courses.forEach(c => c.attempts.forEach(a => att.push({ code: c.code, credit: c.credit, key: a.year * 10 + a.sem, year: a.year, term: a.sem, grade: a.grade })));
+  R.courses.forEach(c => c.attempts.forEach(a => !a.transfer && a.year && att.push({ code: c.code, credit: c.credit, key: a.year * 10 + a.sem, year: a.year, term: a.sem, grade: a.grade })));
   const keys = [...new Set(att.map(a => a.key))].sort((a, b) => a - b);
   const out = [];
   keys.forEach(k => {
@@ -4012,7 +4014,7 @@ function renderAcad() {
     `<div class="sec-t">รายวิชาที่ลงทะเบียน (กดการ์ดเพื่อดูรายวิชาในภาคนั้น)</div>
      <div class="term-cards">${keys.map(card).join('')}<button class="tcard ${acadTerm === 'all' ? 'on' : ''}" data-k="all"><div class="t">ทุกภาค</div><div class="g">${a.courses.filter(c => c.last).length}</div><div class="m">รายวิชาทั้งหมด</div></button></div>
      ${acadTerm == null ? '' : `<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th>รหัสวิชา</th><th>ชื่อวิชา</th><th class="num">หน่วยกิต</th>${acadTerm === 'all' ? '<th>ภาค</th>' : ''}<th>เกรด</th><th>หมวด</th></tr></thead><tbody>` +
-       list.map(c => `<tr><td>${esc(c.code)}</td><td style="white-space:normal;min-width:200px">${esc(c.name)}${c.attempt > 1 ? ` <span class="badge brand">ลงครั้งที่ ${c.attempt}</span>` : ''}${!c.last ? ' <span class="badge">ลงซ้ำภายหลัง</span>' : ''}</td><td class="num">${esc(c.credit)}</td>${acadTerm === 'all' ? `<td>${c.year ? c.term + '/' + c.year : '–'}</td>` : ''}<td><span class="${grCls(c.grade)}">${c.grade === '--' ? 'รอเกรด' : esc(c.grade)}</span></td><td style="font-size:12.5px;color:var(--text-2)">${esc(c.cat)}</td></tr>`).join('') + '</tbody></table></div>'}`;
+       list.map(c => `<tr><td>${esc(c.code)}</td><td style="white-space:normal;min-width:200px">${esc(c.name)}${c.tr ? ' <span class="badge" style="background:#e7f5ec;color:#16794a">เทียบโอน</span>' : ''}${c.attempt > 1 ? ` <span class="badge brand">ลงครั้งที่ ${c.attempt}</span>` : ''}${!c.last ? ' <span class="badge">ลงซ้ำภายหลัง</span>' : ''}</td><td class="num">${esc(c.credit)}</td>${acadTerm === 'all' ? `<td>${c.tr ? 'เทียบโอน' : c.year ? c.term + '/' + c.year : '–'}</td>` : ''}<td><span class="${grCls(c.grade)}">${c.grade === '--' ? 'รอเกรด' : esc(c.grade)}</span></td><td style="font-size:12.5px;color:var(--text-2)">${esc(c.cat)}</td></tr>`).join('') + '</tbody></table></div>'}`;
   document.querySelectorAll('#pAcad .cat-b').forEach(b => b.onclick = () => { acadCat = acadCat === b.dataset.cat ? null : b.dataset.cat; renderAcad(); });
   document.querySelectorAll('#pAcad .tcard').forEach(b => b.onclick = () => { const k = b.dataset.k === 'all' ? 'all' : Number(b.dataset.k); acadTerm = acadTerm === k ? null : k; renderAcad(); });
 }

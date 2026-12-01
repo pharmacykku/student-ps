@@ -1635,7 +1635,7 @@ function adminGetAcademic(token, id) {
   const hits = cs.getRange('A:A').createTextFinder(id).matchEntireCell(true).findAll().map(r => r.getRow()).sort((a, b) => a - b);
   if (hits.length) {
     const v = cs.getRange(hits[0], 1, hits[hits.length - 1] - hits[0] + 1, COURSE_HEADERS.length).getValues();
-    out.courses = v.filter(r => normId_(r[0]) === id).map(r => ({ cat: r[1], code: r[2], name: r[3], credit: Number(r[4]), attempt: Number(r[5]), term: Number(r[6]) || '', year: Number(r[7]) || '', grade: r[8], last: r[9] === 'Y' }));
+    out.courses = v.filter(r => normId_(r[0]) === id).map(r => ({ cat: r[1], code: r[2], name: r[3], credit: Number(r[4]), attempt: Number(r[5]), term: Number(r[6]) || '', year: Number(r[7]) || '', grade: r[8], last: r[9] === 'Y', tr: String(r[6]).trim() === '0' && String(r[7]).trim() === '0' }));
   }
   const gs = sheet_(SH.GRADCHK);
   const gf = gs.getRange('A:A').createTextFinder(id).matchEntireCell(true).findNext();
@@ -2074,6 +2074,8 @@ function adminPlanImport(token, rows) {
 }
 
 // ======================= ตรวจสิทธิ์ฝึกงาน / สำเร็จการศึกษา / ตกค้าง =======================
+/** แถวประวัติรายวิชาที่เป็นการเทียบโอน (ภาค/ปี 0/0 ในไฟล์ REG) */
+function trH_(h) { return String(h.y).trim() === '0' && String(h.t).trim() === '0'; }
 function coursesById_() {
   return memo_('cbyid', () => {
     const out = {};
@@ -2146,7 +2148,7 @@ function gradExtra_(c, g, P, compCodes, extraReq, id) {
   const gr = k ? c.final[k] || '' : '';
   const comp = { code: k || codes[0], name: k ? c.name[k] || '' : '', grade: gr, st: !k ? 'none' : ok(gr) ? 'pass' : gr === '--' || !gr ? 'pend' : 'fail' };
   const req = planReqCodes_(P, extraReq);
-  const mis = Object.keys(c.cat).filter(x => isFreeElec_(c.cat[x]) && req[x.toUpperCase()]).map(x => { const h = (c.hist[x] || []).slice(-1)[0]; return { code: x, name: c.name[x] || req[x.toUpperCase()].name, grade: c.final[x] || '', planCode: req[x.toUpperCase()].code, planYear: req[x.toUpperCase()].year || '', cat: c.cat[x], term: h && h.t && h.y ? h.t + '/' + h.y : '' }; });
+  const mis = Object.keys(c.cat).filter(x => isFreeElec_(c.cat[x]) && req[x.toUpperCase()]).map(x => { const h = (c.hist[x] || []).slice(-1)[0]; return { code: x, name: c.name[x] || req[x.toUpperCase()].name, grade: c.final[x] || '', planCode: req[x.toUpperCase()].code, planYear: req[x.toUpperCase()].year || '', cat: c.cat[x], term: h && trH_(h) ? 'เทียบโอน' : h && h.t && h.y ? h.t + '/' + h.y : '' }; });
   return { comp, eng: engOf_(id, g), mis, hasPlan: !!(P && P.courses && P.courses.length) };
 }
 /** ระดับตรวจตามแผนรายปี/ภาค: { "1/1": "pass" | "reg" } · spec เช่น { pass: ['1','5/1'], reg: ['5/2'] } */
@@ -2320,11 +2322,12 @@ function eligComputeRaw_(mode, year) {
     // รายวิชา F/U/I ที่เคยติด: แก้แล้ว (เกรดล่าสุดผ่าน) / ยังไม่แก้
     const fl = Object.keys(c.hist).filter(k => c.hist[k].some(h => BAD.indexOf(h.g) >= 0)).map(k => {
       const fin = c.final[k] || (c.hist[k].length ? c.hist[k][c.hist[k].length - 1].g : '');
-      return { code: k, name: c.name[k] || '', tries: c.hist[k].map(h => h.g + (h.t && h.y ? ' (' + h.t + '/' + h.y + ')' : '')), now: fin, fixed: passed(fin), kind: c.hist[k].some(h => FAIL.indexOf(h.g) >= 0) ? 'F' : 'I' };
+      return { code: k, name: c.name[k] || '', tries: c.hist[k].map(h => h.g + (trH_(h) ? ' (เทียบโอน)' : h.t && h.y ? ' (' + h.t + '/' + h.y + ')' : '')), now: fin, fixed: passed(fin), kind: c.hist[k].some(h => FAIL.indexOf(h.g) >= 0) ? 'F' : 'I' };
     }).sort((a, b) => a.fixed - b.fixed || a.code.localeCompare(b.code));
     const openF = fl.filter(x => !x.fixed && FAIL.indexOf(x.now) >= 0), openI = fl.filter(x => !x.fixed && x.now === 'I');
     // รายวิชาเทียบโอน / ยกเว้น (เกรด TR, CS, CE ...)
-    base.tr = Object.keys(c.final).filter(k => /^(TR|T|CT|CS|CE|CP|CX|TO|EX)$/.test(c.final[k])).map(k => ({ code: k, name: c.name[k] || '', grade: c.final[k], cat: c.cat[k] || '' })).sort((a, b) => a.code.localeCompare(b.code));
+    // เทียบโอน = เกรด TR/CS/CE… หรือในไฟล์ REG ภาค/ปีเป็น 0/0 (มีเกรดตามหลัง เช่น 0/0 A)
+    base.tr = Object.keys(c.hist).filter(k => /^(TR|T|CT|CS|CE|CP|CX|TO|EX)$/.test(c.final[k] || '') || c.hist[k].some(trH_)).map(k => ({ code: k, name: c.name[k] || '', grade: c.final[k] || (c.hist[k].filter(trH_).pop() || {}).g || '', cat: c.cat[k] || '' })).sort((a, b) => a.code.localeCompare(b.code));
     const pend = Object.keys(c.final).filter(k => c.final[k] === '--');
     // ไทม์ไลน์ชั้นปีจากแผน
     const st1 = x => { const all = [x.code].concat(x.alts); const k = all.find(a => c.reg[a]); if (!k) return 'miss'; const gr = c.final[k]; return passed(gr) ? 'pass' : gr === '--' || !gr ? 'pend' : gr === 'I' ? 'inc' : 'fail'; };
