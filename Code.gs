@@ -668,6 +668,18 @@ function loginPassword(username, password, ua) {
   const u = normUser_(username), c = CacheService.getScriptCache(), k = 'pwf_' + u, n = Number(c.get(k) || 0);
   if (!u || !password) throw new Error('กรอกชื่อผู้ใช้และรหัสผ่าน');
   if (n >= PW_MAX_FAIL) { access_(u, '', 'ล็อกชั่วคราว (รหัสผ่านผิดเกิน)', '', ua); throw new Error('ใส่รหัสผ่านผิดเกิน ' + PW_MAX_FAIL + ' ครั้ง กรุณารอ ' + PW_LOCK_MIN + ' นาที หรือเข้าสู่ระบบด้วยอีเมล (OTP)'); }
+  // บัญชีกลาง (ใช้ร่วมกัน) — ผู้ดูแลหลักตั้งที่หน้าผู้ใช้ · สิทธิ์ได้แค่เจ้าหน้าที่/ดูอย่างเดียว
+  const SS = getSettings_();
+  if (SS.SHARED_LOGIN === 'on' && SS.SHARED_PW && u === normUser_(SS.SHARED_USER)) {
+    if (!pwCheck_(password, SS.SHARED_PW)) { c.put(k, String(n + 1), PW_LOCK_MIN * 60); access_('บัญชีกลาง:' + u, '', 'รหัสผ่านไม่ถูกต้อง', 'ครั้งที่ ' + (n + 1), ua); throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' + (n + 1 < PW_MAX_FAIL ? ' (เหลือ ' + (PW_MAX_FAIL - n - 1) + ' ครั้ง)' : '')); }
+    c.remove(k);
+    const token = Utilities.getUuid() + Utilities.getUuid().slice(0, 8), role = SS.SHARED_ROLE === 'viewer' ? 'viewer' : 'staff';
+    const sess = { u: 'shared:' + u, name: SS.SHARED_NAME || 'บัญชีกลาง', role, shared: true, t0: Date.now() };
+    const tabs = String(SS.SHARED_TABS || '').split(',').map(x => x.trim()).filter(x => MENU_TABS[x]); if (tabs.length) sess.tabs = tabs;
+    CacheService.getScriptCache().put('sess_' + token, JSON.stringify(sess), SESSION_HOURS * 3600);
+    access_(sess.u, sess.name, 'เข้าสู่ระบบสำเร็จ', roleName_(role) + ' · บัญชีกลาง', ua); log_(sess.u, 'เข้าสู่ระบบ (บัญชีกลาง)', '', '');
+    return { token, name: sess.name, role, u: sess.u, how: 'pw', shared: true };
+  }
   const f = findUserByName_(u), stored = f && f.U['รหัสผ่าน (hash)'] !== undefined ? f.r[f.U['รหัสผ่าน (hash)']] : '';
   const ok = stored ? pwCheck_(password, stored) : (pwHash_(password, 'x', PW_ITER), false);
   if (!ok || !f || !isActive_(f.r[f.U.active])) {
@@ -680,15 +692,33 @@ function loginPassword(username, password, ua) {
   r.mustChange = f.U['ต้องเปลี่ยนรหัสผ่าน'] !== undefined && /^(true|1|y)/i.test(String(f.r[f.U['ต้องเปลี่ยนรหัสผ่าน']]));
   r.how = 'pw'; return r;
 }
+/** ตั้งค่าบัญชีกลาง (เฉพาะผู้ดูแลหลัก) · รหัสผ่านเก็บแบบ hash · เว้นว่าง = ไม่เปลี่ยน */
+function adminSetShared(token, o) {
+  const s = authOwner_(token); o = o || {};
+  const u = normUser_(o.username);
+  if (o.on) { userRule_(u); const f = findUserByName_(u); if (f) throw new Error('ชื่อผู้ใช้ "' + u + '" ซ้ำกับผู้ใช้ในระบบ'); }
+  if (o.pw) pwRule_(o.pw, u);
+  const cur = getSettings_();
+  if (o.on && !o.pw && !cur.SHARED_PW) throw new Error('ตั้งรหัสผ่านของบัญชีกลางก่อนเปิดใช้งาน');
+  setSetting_('SHARED_LOGIN', o.on ? 'on' : 'off'); setSetting_('SHARED_USER', u); setSetting_('SHARED_NAME', String(o.name || 'บัญชีกลาง').slice(0, 60));
+  setSetting_('SHARED_ROLE', o.role === 'viewer' ? 'viewer' : 'staff'); setSetting_('SHARED_TABS', [].concat(o.tabs || []).filter(x => MENU_TABS[x]).join(','));
+  if (o.pw) { setSetting_('SHARED_PW', pwMake_(o.pw)); CacheService.getScriptCache().remove('pwf_' + u); }
+  access_(s.u, s.name, 'ตั้งค่าบัญชีกลาง', (o.on ? 'เปิด' : 'ปิด') + ' · ' + u + (o.pw ? ' · เปลี่ยนรหัสผ่าน' : ''), ''); log_(s.u, 'ตั้งค่าบัญชีกลาง', '', (o.on ? 'เปิด ' : 'ปิด ') + u);
+  return adminGetShared(token);
+}
+function adminGetShared(token) {
+  authOwner_(token); const S = getSettings_();
+  return { on: S.SHARED_LOGIN === 'on', username: S.SHARED_USER || '', name: S.SHARED_NAME || 'บัญชีกลาง', role: S.SHARED_ROLE === 'viewer' ? 'viewer' : 'staff', tabs: String(S.SHARED_TABS || '').split(',').filter(Boolean), hasPw: !!S.SHARED_PW };
+}
 /** ข้อมูลการเข้าสู่ระบบของตัวเอง */
 function myLoginInfo(token) {
-  const s = auth_(token), f = findUser_(s.u); if (!f) throw new Error('ไม่พบบัญชี');
+  const s = auth_(token); if (s.shared) throw new Error('บัญชีกลาง — เปลี่ยนรหัสผ่านได้เฉพาะผู้ดูแลหลักที่หน้าผู้ใช้'); const f = findUser_(s.u); if (!f) throw new Error('ไม่พบบัญชี');
   return { email: s.u, username: f.U.username !== undefined ? String(f.r[f.U.username] || '') : '', hasPw: !!(f.U['รหัสผ่าน (hash)'] !== undefined && f.r[f.U['รหัสผ่าน (hash)']]),
     mustChange: f.U['ต้องเปลี่ยนรหัสผ่าน'] !== undefined && /^(true|1|y)/i.test(String(f.r[f.U['ต้องเปลี่ยนรหัสผ่าน']])) };
 }
 /** ตั้ง/เปลี่ยนชื่อผู้ใช้และรหัสผ่านของตัวเอง · มีรหัสเดิม → ต้องใส่รหัสเดิม */
 function mySetPassword(token, o) {
-  const s = auth_(token); o = o || {};
+  const s = auth_(token); o = o || {}; if (s.shared) throw new Error('บัญชีกลาง — เปลี่ยนรหัสผ่านได้เฉพาะผู้ดูแลหลัก');
   return withLock_(() => {
     ensureHeaders_(sheet_(SH.USERS), USER_HEADERS);
     const f = findUser_(s.u); if (!f) throw new Error('ไม่พบบัญชี');
