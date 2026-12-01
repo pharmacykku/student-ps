@@ -933,7 +933,7 @@ iframe.mail{width:100%;height:60vh;border:1px solid var(--border);border-radius:
     <a class="side-act dash" href="<?= pubDash ?>" target="_top" title="กลับไปหน้า Dashboard ภาพรวม"><i class="ico" data-i="chart"></i><span>กลับหน้า Dashboard ภาพรวม</span></a>
     <button class="side-act out" onclick="doLogout()" title="ออกจากระบบ"><i class="ico" data-i="logout"></i><span>ออกจากระบบ</span></button>
   </div>
-  <button class="side-collapse" id="sideCollapse" title="ย่อ/ขยายเมนู"><i class="ico" data-i="chevron"></i><span>ย่อเมนู <small class="muted" style="font-size:10.5px;opacity:.7">· v 1/12/69 โลโก้รายงาน</small></span></button>
+  <button class="side-collapse" id="sideCollapse" title="ย่อ/ขยายเมนู"><i class="ico" data-i="chevron"></i><span>ย่อเมนู <small class="muted" style="font-size:10.5px;opacity:.7">· v 1/12/69 เทียบโอน</small></span></button>
 </aside>
 <div class="side-overlay" id="sideOverlay"></div>
 <div class="shell-main">
@@ -3661,7 +3661,8 @@ function drawProfileChart(s, g) {
 // ================= GRAD-CHECK PDF =================
 // ===== ตัวอ่านไฟล์ตรวจสอบจบ (REG:F60-20-11) =====
 const GC_GRADE_PT = { 'A': 4, 'B+': 3.5, 'B': 3, 'C+': 2.5, 'C': 2, 'D+': 1.5, 'D': 1, 'F': 0 };
-const GC_GRADE_RE = /^\*?(A|B\+|B|C\+|C|D\+|D|F|S|U|W|I|P|IP|AU|X|--)$/;
+// TR/T/CT/CS/CE/CP/CX/TO/EX = เทียบโอน / ยกเว้น / ทดสอบเทียบ → นับว่าผ่าน (ไม่คิด GPA)
+const GC_GRADE_RE = /^\*?(A|B\+|B|C\+|C|D\+|D|F|S|U|W|I|P|IP|AU|X|TR|T|CT|CS|CE|CP|CX|TO|EX|--)$/;
 
 /** แปลงหน้าหนึ่งของ pdf.js เป็นบรรทัด (จัดกลุ่มตามแกน y) */
 const TH_PUA = { F700: 'ฐ', F701: 'ิ', F702: 'ี', F703: 'ึ', F704: 'ื', F705: '่', F706: '้', F707: '๊', F708: '๋', F709: '์', F70A: '่', F70B: '้', F70C: '๊', F70D: '๋', F70E: '์', F70F: 'ญ', F710: 'ั', F711: 'ํ', F712: '็', F713: '่', F714: '้', F715: '๊', F716: '๋', F717: '์', F718: 'ุ', F719: 'ู', F71A: 'ฺ' };
@@ -3781,6 +3782,9 @@ function gcParse(lines) {
       const tt = gcTerm(t);
       return { term: t, year: tt.year, sem: tt.term, grade: g || '--' };
     });
+    // วิชาเทียบโอน/ยกเว้น มักไม่มีภาค/ปีที่เรียน → ใช้เกรดที่พบ (เช่น TR) เป็นผลล่าสุด
+    if (!attempts.length && grades.length) attempts.push({ term: '', year: '', sem: '', grade: grades[grades.length - 1].replace('*', ''), transfer: true });
+    else if (grades.length > terms.length) { const g = grades[grades.length - 1].replace('*', ''); if (/^(TR|T|CT|CS|CE|CP|CX|TO|EX)$/.test(g)) attempts.push({ term: '', year: '', sem: '', grade: g, transfer: true }); }
     R.courses.push({ cat, code: c[1], name: c[2].trim(), credit, attempts, final: attempts.length ? attempts[attempts.length - 1].grade : '--' });
   });
   R.pendingCourses = pend ? Number(pend[1]) : R.courses.filter(c => c.final === '--').length;
