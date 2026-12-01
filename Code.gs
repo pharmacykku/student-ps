@@ -2098,7 +2098,7 @@ const ELIG_TYPES = {
   regDate:    { label: 'ไฟล์ตรวจสอบจบ (REG) อายุไม่เกิน', p: 'num', unit: 'วัน' }
 };
 const ELIG_MODES = ['intern4', 'intern6', 'grad', 'overdue'];
-const COMP_CODE = '000160', ELIG_VER = 8;
+const COMP_CODE = '000160', ELIG_VER = 9;
 const isFreeElec_ = cat => /เลือก\s*เสร/.test(String(cat || ''));
 /** รหัสวิชาบังคับตามแผน (รวมรหัสทดแทน) → รหัสหลักในแผน */
 function planReqCodes_(P, extra) {
@@ -2293,6 +2293,8 @@ function eligComputeRaw_(mode, year) {
       return { code: k, name: c.name[k] || '', tries: c.hist[k].map(h => h.g + (h.t && h.y ? ' (' + h.t + '/' + h.y + ')' : '')), now: fin, fixed: passed(fin), kind: c.hist[k].some(h => FAIL.indexOf(h.g) >= 0) ? 'F' : 'I' };
     }).sort((a, b) => a.fixed - b.fixed || a.code.localeCompare(b.code));
     const openF = fl.filter(x => !x.fixed && FAIL.indexOf(x.now) >= 0), openI = fl.filter(x => !x.fixed && x.now === 'I');
+    // รายวิชาเทียบโอน / ยกเว้น (เกรด TR, CS, CE ...)
+    base.tr = Object.keys(c.final).filter(k => /^(TR|T|CT|CS|CE|CP|CX|TO|EX)$/.test(c.final[k])).map(k => ({ code: k, name: c.name[k] || '', grade: c.final[k], cat: c.cat[k] || '' })).sort((a, b) => a.code.localeCompare(b.code));
     const pend = Object.keys(c.final).filter(k => c.final[k] === '--');
     // ไทม์ไลน์ชั้นปีจากแผน
     const st1 = x => { const all = [x.code].concat(x.alts); const k = all.find(a => c.reg[a]); if (!k) return 'miss'; const gr = c.final[k]; return passed(gr) ? 'pass' : gr === '--' || !gr ? 'pend' : gr === 'I' ? 'inc' : 'fail'; };
